@@ -80,7 +80,8 @@ public class PsudoSplash implements GitLogProgressMonitor {
 		if (singelton == null || singelton.closed)
 			singelton = new PsudoSplash();
 		PsudoSplash current = singelton;
-		Platform.runLater(current::showPopup);
+		if (!isVisibleSplash())
+			Platform.runLater(current::showPopup);
 		return current;
 	}
 
