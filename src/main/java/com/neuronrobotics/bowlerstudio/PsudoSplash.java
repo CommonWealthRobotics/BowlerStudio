@@ -21,6 +21,7 @@ import java.net.URL;
 //import javax.swing.UnsupportedLookAndFeelException;
 
 import com.neuronrobotics.bowlerstudio.assets.FontSizeManager;
+import com.neuronrobotics.bowlerstudio.assets.IFontSizeReciver;
 import com.neuronrobotics.bowlerstudio.assets.StudioBuildInfo;
 import com.neuronrobotics.bowlerstudio.scripting.DownloadManager;
 import com.neuronrobotics.bowlerstudio.scripting.GitLogProgressMonitor;
@@ -47,12 +48,14 @@ public class PsudoSplash implements GitLogProgressMonitor {
 	private static int messageY = 260;
 	private static int logY = 120;
 	private static int logX = 15;
-	private static PsudoSplash singelton = null;
+	private static volatile PsudoSplash singelton = null;
 	private static URL resource = PsudoSplash.class.getResource("splash.png");
 	private static URL dockIcon;
 	private static Color TextColor = Color.WHITE;
 
 	// Class Variables
+	private volatile boolean closed;
+	private IFontSizeReciver fontListener;
 	private long timeOfLastUpdate = 0;
 	private String message = "";
 	private String log1 = "";
@@ -61,10 +64,10 @@ public class PsudoSplash implements GitLogProgressMonitor {
 	private ImageView imageView;
 	private Scene popupScene;
 	private AnchorPane popupRoot;
-	private Label verL = new Label();
-	private Label logL1 = new Label();
-	private Label logL2 = new Label();
-	private Label mesL = new Label();
+	private Label verL;
+	private Label logL1;
+	private Label logL2;
+	private Label mesL;
 	private double setWidth;
 	private double scale;
 	private static Stage parentWindow = null;
@@ -73,27 +76,25 @@ public class PsudoSplash implements GitLogProgressMonitor {
 		return singelton != null;
 	}
 
-	public static PsudoSplash get() {
-		if (singelton == null)
+	public static synchronized PsudoSplash get() {
+		if (singelton == null || singelton.closed)
 			singelton = new PsudoSplash();
-		if (!singelton.isVisibleSplash()) {
-			Platform.runLater(() -> {
-				if (singelton != null)
-					singelton.showPopup();
-			});
-			// new Exception("Opening Splash").printStackTrace();
-		}
-		return singelton;
+		PsudoSplash current = singelton;
+		Platform.runLater(current::showPopup);
+		return current;
 	}
 
-	public static void close() {
-		if (singelton != null)
-			singelton.closeSplashLocal();
+	public static synchronized void close() {
+		PsudoSplash current = singelton;
 		singelton = null;
+		if (current != null)
+			current.closeSplashLocal();
 	}
 
 	@Override
-	public void onLogUpdate(String update, Exception e) {
+	public synchronized void onLogUpdate(String update, Exception e) {
+		if (closed)
+			return;
 
 		String[] s = update.split("\n");
 		log1 = s[0];
@@ -127,138 +128,170 @@ public class PsudoSplash implements GitLogProgressMonitor {
 	private PsudoSplash() {
 
 		Platform.runLater(() -> {
-
-			try {
-				setPopupStage(new Stage(StageStyle.TRANSPARENT));
-			} catch (IllegalStateException ex) {
-				JavaFXInitializer.go();
-				setPopupStage(new Stage(StageStyle.TRANSPARENT));
-			}
-
-			// Always show on top
-			// popupStage.setAlwaysOnTop(true);
-
-			popupRoot = new AnchorPane();
-
-			// Load your image
-
-			String path;
-			try {
-				path = resource.toURI().toString();
-			} catch (URISyntaxException e) {
-				e.printStackTrace();
-				close();
+			if (closed)
 				return;
-			}
-			com.neuronrobotics.sdk.common.Log.debug("Loading splash image: " + path);
-			Image image = new Image(path);
-			imageView = new ImageView(image);
-			double height = image.getHeight();
-			double width = image.getWidth();
-
-			setWidth = 500;
-
-			scale = setWidth / width;
-			double calculatedHeight = scale * height;
-			imageView.setFitWidth(setWidth);
-			imageView.setFitHeight(calculatedHeight);
-
-			// Add the image to the popup root
-			popupRoot.getChildren().add(imageView);
-			popupRoot.getChildren().add(verL);
-			popupRoot.getChildren().add(mesL);
-			popupRoot.getChildren().add(logL1);
-			popupRoot.getChildren().add(logL2);
-			popupScene = new Scene(popupRoot);
-			popupScene.setFill(null); // Make scene background transparent
-
-			getPopupStage().setScene(popupScene);
-
-			// Optional: Allow the popup to be dragged
-			final double[] xOffset = {0};
-			final double[] yOffset = {0};
-
-			popupRoot.setOnMousePressed(event -> {
-				xOffset[0] = event.getSceneX();
-				yOffset[0] = event.getSceneY();
-				getPopupStage().setAlwaysOnTop(false);
-				if (event.getClickCount() == 2) {
-					close();
-				}
-			});
-
-			popupRoot.setOnMouseDragged(event -> {
-				getPopupStage().setX(event.getScreenX() - xOffset[0]);
-				getPopupStage().setY(event.getScreenY() - yOffset[0]);
-
-			});
 			try {
-				// CADoodle-Icon.png
-				if (dockIcon != null) {
-					Image loadAsset = new Image(dockIcon.toString());
-					getPopupStage().getIcons().add(loadAsset);
-
+				verL = new Label();
+				logL1 = new Label();
+				logL2 = new Label();
+				mesL = new Label();
+				try {
+					setPopupStage(new Stage(StageStyle.TRANSPARENT));
+				} catch (IllegalStateException ex) {
+					JavaFXInitializer.go();
+					setPopupStage(new Stage(StageStyle.TRANSPARENT));
 				}
 
-			} catch (Exception e) {
-				e.printStackTrace();
+				// Always show on top
+				// popupStage.setAlwaysOnTop(true);
+
+				popupRoot = new AnchorPane();
+
+				// Load your image
+
+				String path;
+				try {
+					path = resource.toURI().toString();
+				} catch (URISyntaxException e) {
+					e.printStackTrace();
+					closeFailedSplash();
+					return;
+				}
+				com.neuronrobotics.sdk.common.Log.debug("Loading splash image: " + path);
+				Image image = new Image(path);
+				imageView = new ImageView(image);
+				double height = image.getHeight();
+				double width = image.getWidth();
+
+				setWidth = 500;
+
+				scale = setWidth / width;
+				double calculatedHeight = scale * height;
+				imageView.setFitWidth(setWidth);
+				imageView.setFitHeight(calculatedHeight);
+
+				// Add the image to the popup root
+				popupRoot.getChildren().add(imageView);
+				popupRoot.getChildren().add(verL);
+				popupRoot.getChildren().add(mesL);
+				popupRoot.getChildren().add(logL1);
+				popupRoot.getChildren().add(logL2);
+				popupScene = new Scene(popupRoot);
+				popupScene.setFill(null); // Make scene background transparent
+
+				getPopupStage().setScene(popupScene);
+
+				// Optional: Allow the popup to be dragged
+				final double[] xOffset = {0};
+				final double[] yOffset = {0};
+
+				popupRoot.setOnMousePressed(event -> {
+					xOffset[0] = event.getSceneX();
+					yOffset[0] = event.getSceneY();
+					getPopupStage().setAlwaysOnTop(false);
+					if (event.getClickCount() == 2) {
+						close();
+					}
+				});
+
+				popupRoot.setOnMouseDragged(event -> {
+					getPopupStage().setX(event.getScreenX() - xOffset[0]);
+					getPopupStage().setY(event.getScreenY() - yOffset[0]);
+
+				});
+				try {
+					// CADoodle-Icon.png
+					if (dockIcon != null) {
+						Image loadAsset = new Image(dockIcon.toString());
+						getPopupStage().getIcons().add(loadAsset);
+
+					}
+
+				} catch (Exception e) {
+					e.printStackTrace();
+				}
+				if (parentWindow == null) {
+					// Use NONE modality to prevent the window from becoming disabled
+					getPopupStage().initModality(Modality.NONE);
+					getPopupStage().setAlwaysOnTop(true);
+				} else {
+					getPopupStage().initOwner(parentWindow);
+					getPopupStage().initModality(Modality.WINDOW_MODAL);
+				}
+				fontListener = fontNum -> {
+					if (closed)
+						return;
+					double size = FontSizeManager.getImageScale() * 14;
+					String style = "-fx-font-size: " + ((int) size) + "pt";
+					mesL.setStyle(style);
+					logL1.setStyle(style);
+					logL2.setStyle(style);
+					verL.setStyle(style);
+				};
+				FontSizeManager.addListener(fontListener);
+				updateSplash();
+			} catch (Throwable failure) {
+				closeFailedSplash();
+				failure.printStackTrace();
 			}
-			if (parentWindow == null) {
-				// Use NONE modality to prevent the window from becoming disabled
-				getPopupStage().initModality(Modality.NONE);
-				getPopupStage().setAlwaysOnTop(true);
-			} else {
-				getPopupStage().initOwner(parentWindow);
-				getPopupStage().initModality(Modality.WINDOW_MODAL);
-			}
-			updateSplash();
-		});
-		try {
-			Thread.sleep(20);
-		} catch (InterruptedException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
-		}
-		FontSizeManager.addListener(fontNum -> {
-			double tmp = FontSizeManager.getImageScale() * 14;
-			mesL.setStyle("-fx-font-size: " + ((int) tmp) + "pt");
-			logL1.setStyle("-fx-font-size: " + ((int) tmp) + "pt");
-			logL2.setStyle("-fx-font-size: " + ((int) tmp) + "pt");
-			verL.setStyle("-fx-font-size: " + ((int) tmp) + "pt");
 		});
 	}
 
 	private void showPopup() {
 		Stage popupStage2 = getPopupStage();
-		if (popupStage2 != null)
+		if (!closed && popupStage2 != null)
 			popupStage2.show();
 	}
 
 	public static boolean isVisibleSplash() {
-		if (singelton == null)
+		PsudoSplash current = singelton;
+		if (current == null || current.closed)
 			return false;
-		if (singelton.getPopupStage() == null)
-			return false;
-		return singelton.getPopupStage().isShowing();
+		Stage stage = current.getPopupStage();
+		return stage != null && stage.isShowing();
 	}
 
-	private void closeSplashLocal() {
-		BowlerStudio.runLater(() -> {
-			Stage popupStage2 = getPopupStage();
-			if (popupStage2 != null)
-				popupStage2.hide();
-			setPopupStage(null);
-		});
-		if (!Platform.isFxApplicationThread())
-			try {
-				Thread.sleep(20);
-			} catch (InterruptedException e) {
-				// TODO Auto-generated catch block
-				e.printStackTrace();
+	private void closeFailedSplash() {
+		synchronized (PsudoSplash.class) {
+			if (singelton == this)
+				singelton = null;
+		}
+		closeSplashLocal();
+	}
+
+	private synchronized void closeSplashLocal() {
+		closed = true;
+		ScriptingEngine.removeLogListener(this);
+		DownloadManager.removeLogListener(this);
+		Runnable cleanup = () -> {
+			ScriptingEngine.removeLogListener(this);
+			DownloadManager.removeLogListener(this);
+			if (fontListener != null) {
+				FontSizeManager.removeListener(fontListener);
+				fontListener = null;
 			}
+			if (popupStage != null) {
+				popupStage.hide();
+				popupStage.setScene(null);
+				popupStage = null;
+			}
+			popupScene = null;
+			popupRoot = null;
+			imageView = null;
+		};
+		if (Platform.isFxApplicationThread())
+			cleanup.run();
+		else
+			Platform.runLater(cleanup);
+	}
+
+	boolean isClosed() {
+		return closed;
 	}
 
 	void updateSplash() {
+		if (closed)
+			return;
 		if (System.currentTimeMillis() - timeOfLastUpdate < 100) {
 			return;
 		}
@@ -267,7 +300,8 @@ public class PsudoSplash implements GitLogProgressMonitor {
 			// com.neuronrobotics.sdk.common.Log.debug("Updating Splash
 			// "+imageView.getFitWidth());
 			Platform.runLater(() -> {
-				// popupStage.setAlwaysOnTop(false);
+				if (closed)
+					return;
 				popupScene.setFill(null);
 				popupScene.getStylesheets().clear();
 				// Explicitly set an empty style
@@ -300,7 +334,9 @@ public class PsudoSplash implements GitLogProgressMonitor {
 		return message;
 	}
 
-	public void setMessage(String message) {
+	public synchronized void setMessage(String message) {
+		if (closed)
+			return;
 		if (message.length() > 45) {
 			this.message = message.subSequence(0, 45).toString();
 			// new RuntimeException().printStackTrace();

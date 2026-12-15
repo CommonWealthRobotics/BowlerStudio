@@ -4,33 +4,27 @@ import java.awt.Graphics2D;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
-import org.jfree.util.Log;
 
 public class SplashManager {
 	private static Graphics2D splashGraphics;
 
 	private static boolean loadFirst = true;
 	private static volatile BooleanSupplier closePreventer = () -> false;
-	private static BooleanSupplier openPreventer = () -> false;
+	private static volatile BooleanSupplier openPreventer = () -> false;
 	public static void closeSplash() {
-		if (isVisibleSplash())
-			closeSplashLocal();
-
+		if (!closePreventer.getAsBoolean())
+			closeSplashOnFailure();
 	}
 
-	private static void closeSplashLocal() {
-		Log.debug("Closing Splash Here");
-		Log.error(new Exception());
-		if (closePreventer.getAsBoolean()) {
-			Log.debug("Close prevented by " + closePreventer);
-			return;
-		}
-		if (BowlerStudio.splash != null) {
-			BowlerStudio.splash.close();
+	/** Closes visible and pending splashes without changing the close policy. */
+	public static void closeSplashOnFailure() {
+		try {
+			if (BowlerStudio.splash != null && BowlerStudio.splash.isVisible())
+				BowlerStudio.splash.close();
+		} finally {
 			splashGraphics = null;
-			return;
+			PsudoSplash.close();
 		}
-		PsudoSplash.close();
 	}
 
 	public static boolean isVisibleSplash() {
@@ -41,9 +35,6 @@ public class SplashManager {
 		return PsudoSplash.isVisibleSplash();
 	}
 
-	private static void updateSplash() {
-		PsudoSplash.get().updateSplash();
-	}
 
 	public static void renderSplashFrame(int percent, String message) {
 		if (openPreventer.getAsBoolean())
@@ -55,8 +46,9 @@ public class SplashManager {
 		String string = percent + "% " + message;
 		// com.neuronrobotics.sdk.common.Log.debug(" Splash Rendering " + percent + " "
 		// + message);
-		PsudoSplash.get().setMessage(string);
-		waitForUpdate();
+		PsudoSplash current = PsudoSplash.get();
+		current.setMessage(string);
+		waitForUpdate(current);
 	}
 
 	public static void onLogUpdate(String message) {
@@ -66,18 +58,19 @@ public class SplashManager {
 
 			initialize();
 		}
-		PsudoSplash.get().onLogUpdate(message, null);
-		waitForUpdate();
+		PsudoSplash current = PsudoSplash.get();
+		current.onLogUpdate(message, null);
+		waitForUpdate(current);
 	}
 
-	private static void waitForUpdate() {
-		updateSplash();
+	private static void waitForUpdate(PsudoSplash current) {
+		current.updateSplash();
 
 		// if (Platform.isFxApplicationThread())
 		// throw new RuntimeException("Splash manager can not be opened from a javafx
 		// thread!");
 		int index = 0;
-		while (!SplashManager.isVisibleSplash()) {
+		while (!current.isClosed() && !SplashManager.isVisibleSplash()) {
 			com.neuronrobotics.sdk.common.Log.debug("Waiting for splash to open before moving on");
 			try {
 				Thread.sleep(100);
