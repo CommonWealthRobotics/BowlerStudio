@@ -44,6 +44,8 @@ public final class CaDoodlePhysicsControls extends GridPane implements AutoClose
 	private boolean starting;
 	private boolean stopping;
 	private boolean sessionActive;
+	private java.util.concurrent.CompletableFuture<Void> observedCleanup = java.util.concurrent.CompletableFuture
+			.completedFuture(null);
 	private Consumer<Boolean> sessionActiveListener = active -> {
 	};
 	private final CaDoodlePhysicsManager.Listener listener = new CaDoodlePhysicsManager.Listener() {
@@ -69,7 +71,8 @@ public final class CaDoodlePhysicsControls extends GridPane implements AutoClose
 
 	public CaDoodlePhysicsControls(CaDoodleFile file, ResourceBundle resources, CaDoodlePhysicsDisplay display) {
 		this(new CaDoodlePhysicsManager(Objects.requireNonNull(file, "file"),
-				new File(ScriptingEngine.getWorkspace(), "physics-cadoodle-" + UUID.randomUUID()),
+				new File(new File(ScriptingEngine.getWorkspace(), "MuJoCo_Physics"),
+						file.getMyProjectName().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_") + "-" + UUID.randomUUID()),
 				Objects.requireNonNull(display, "display")), resources);
 	}
 
@@ -134,14 +137,23 @@ public final class CaDoodlePhysicsControls extends GridPane implements AutoClose
 
 	private void refresh() {
 		State state = starting ? State.STARTING : manager.getState();
+		java.util.concurrent.CompletableFuture<Void> cleanup = manager.getCleanupCompletion();
+		if (cleanup != observedCleanup) {
+			observedCleanup = cleanup;
+			cleanup.thenRun(() -> onFx(() -> {
+				if (!closed.get())
+					refresh();
+			}));
+		}
 		if (state != State.STOPPED && state != State.ERROR) {
 			setSessionActive(true);
-		} else if (pendingCommands == 0) {
+		} else if (pendingCommands == 0 && cleanup.isDone()) {
 			setSessionActive(false);
 		}
 		start.setText(resources.getString(state == State.PAUSED ? "physics.resume" : "physics.start"));
 		start.setDisable(
-				pendingCommands != 0 || (state != State.STOPPED && state != State.PAUSED && state != State.ERROR));
+				pendingCommands != 0 || (state != State.STOPPED && state != State.PAUSED && state != State.ERROR)
+						|| ((state == State.STOPPED || state == State.ERROR) && !cleanup.isDone()));
 		pause.setDisable(pendingCommands != 0 || state != State.RUNNING);
 		step.setDisable(pendingCommands != 0 || state != State.PAUSED);
 		stop.setDisable(stopping || (state == State.STOPPED && !sessionActive));
@@ -244,7 +256,7 @@ public final class CaDoodlePhysicsControls extends GridPane implements AutoClose
 					try {
 						manager.removeListener(listener);
 						manager.close();
-						onFx(() -> setSessionActive(false));
+						manager.getCleanupCompletion().thenRun(() -> onFx(() -> setSessionActive(false)));
 					} catch (RuntimeException failure) {
 						LOGGER.log(Level.SEVERE, "Closing CaDoodle physics failed", failure);
 					}
