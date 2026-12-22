@@ -5,6 +5,7 @@ import com.neuronrobotics.bowlerstudio.BowlerStudioController;
 import com.neuronrobotics.bowlerstudio.CreatureLab3dController;
 import com.neuronrobotics.bowlerstudio.assets.AssetFactory;
 import com.neuronrobotics.bowlerstudio.assets.ConfigurationDatabase;
+import com.neuronrobotics.bowlerstudio.physics.CaDoodlePhysicsDisplay;
 import com.neuronrobotics.bowlerstudio.physics.MuJoCoPhysicsManager;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
 import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
@@ -34,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import javax.xml.bind.JAXBException;
 
@@ -250,9 +252,17 @@ public class PhysicsWidget extends GridPane implements IMUUpdateListener, AutoCl
 	}
 
 	public PhysicsWidget(CaDoodleFile file, ResourceBundle resources) {
-		CaDoodlePhysicsControls controls = new CaDoodlePhysicsControls(file, resources);
+		this(file, resources, CaDoodlePhysicsDisplay.cachedMeshes());
+	}
+
+	public PhysicsWidget(CaDoodleFile file, ResourceBundle resources, CaDoodlePhysicsDisplay display) {
+		CaDoodlePhysicsControls controls = new CaDoodlePhysicsControls(file, resources, display);
 		caDoodleControls = Optional.of(controls);
 		add(controls, 0, 0);
+	}
+
+	public void setSessionActiveListener(Consumer<Boolean> listener) {
+		caDoodleControls.ifPresent(controls -> controls.setSessionActiveListener(listener));
 	}
 
 	public void stop() {
