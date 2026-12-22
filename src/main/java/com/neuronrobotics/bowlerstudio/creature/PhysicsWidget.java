@@ -7,6 +7,7 @@ import com.neuronrobotics.bowlerstudio.assets.AssetFactory;
 import com.neuronrobotics.bowlerstudio.assets.ConfigurationDatabase;
 import com.neuronrobotics.bowlerstudio.physics.MuJoCoPhysicsManager;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
+import com.neuronrobotics.bowlerstudio.scripting.cadoodle.CaDoodleFile;
 import com.neuronrobotics.bowlerstudio.vitamins.Vitamins;
 import com.neuronrobotics.sdk.addons.kinematics.MobileBase;
 import com.neuronrobotics.sdk.addons.kinematics.imu.IMUUpdate;
@@ -19,6 +20,7 @@ import com.neuronrobotics.sdk.util.ThreadUtil;
 
 import eu.mihosoft.vrl.v3d.CSG;
 import eu.mihosoft.vrl.v3d.parametrics.CSGDatabase;
+import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -29,6 +31,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.Set;
 
 import javax.xml.bind.JAXBException;
@@ -36,11 +40,12 @@ import javax.xml.bind.JAXBException;
 import org.mujoco.xml.KwIntegrator;
 
 @SuppressWarnings("restriction")
-public class PhysicsWidget extends GridPane implements IMUUpdateListener {
-	Button runstop = new Button("Run", AssetFactory.loadIcon("Run.png"));
-	Button pauseresume = new Button("Pause", AssetFactory.loadIcon("Pause.png"));
-	Button step = new Button("Step", AssetFactory.loadIcon("Step.png"));
-	TextField msLoopTime = new TextField("1");
+public class PhysicsWidget extends GridPane implements IMUUpdateListener, AutoCloseable {
+	Button runstop;
+	Button pauseresume;
+	Button step;
+	TextField msLoopTime;
+	private final Optional<CaDoodlePhysicsControls> caDoodleControls;
 	int msLoopTimeInt = 0;
 	private boolean run = false;
 	private boolean takestep = false;
@@ -60,6 +65,11 @@ public class PhysicsWidget extends GridPane implements IMUUpdateListener {
 	@SuppressWarnings("restriction")
 	public PhysicsWidget(MobileBase base) {
 
+		caDoodleControls = Optional.empty();
+		runstop = new Button("Run", AssetFactory.loadIcon("Run.png"));
+		pauseresume = new Button("Pause", AssetFactory.loadIcon("Pause.png"));
+		step = new Button("Step", AssetFactory.loadIcon("Step.png"));
+		msLoopTime = new TextField("1");
 		this.base = base;
 		base.addConnectionEventListener(new IDeviceConnectionEventListener() {
 
@@ -237,6 +247,32 @@ public class PhysicsWidget extends GridPane implements IMUUpdateListener {
 			setRun(!isRun());
 		});
 
+	}
+
+	public PhysicsWidget(CaDoodleFile file, ResourceBundle resources) {
+		CaDoodlePhysicsControls controls = new CaDoodlePhysicsControls(file, resources);
+		caDoodleControls = Optional.of(controls);
+		add(controls, 0, 0);
+	}
+
+	public void stop() {
+		if (caDoodleControls.isPresent()) {
+			caDoodleControls.get().stop();
+		} else if (Platform.isFxApplicationThread()) {
+			setRun(false);
+			stopPhysics();
+		} else {
+			Platform.runLater(this::stop);
+		}
+	}
+
+	@Override
+	public void close() {
+		if (caDoodleControls.isPresent()) {
+			caDoodleControls.get().close();
+		} else {
+			stop();
+		}
 	}
 
 	private void validateInput() {
