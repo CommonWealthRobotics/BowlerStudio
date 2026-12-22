@@ -11,13 +11,19 @@ public class SplashManager {
 	private static boolean loadFirst = true;
 	private static volatile BooleanSupplier closePreventer = () -> false;
 	private static volatile BooleanSupplier openPreventer = () -> false;
+	private static final ThreadLocal<Integer> silentDepth = ThreadLocal.withInitial(() -> 0);
+
 	public static void closeSplash() {
+		if (silentDepth.get() > 0)
+			return;
 		if (!closePreventer.getAsBoolean())
 			closeSplashOnFailure();
 	}
 
 	/** Closes visible and pending splashes without changing the close policy. */
 	public static void closeSplashOnFailure() {
+		if (silentDepth.get() > 0)
+			return;
 		try {
 			if (BowlerStudio.splash != null && BowlerStudio.splash.isVisible())
 				BowlerStudio.splash.close();
@@ -37,7 +43,7 @@ public class SplashManager {
 
 
 	public static void renderSplashFrame(int percent, String message) {
-		if (openPreventer.getAsBoolean())
+		if (isOpeningPrevented())
 			return;
 		if (loadFirst) {
 
@@ -52,7 +58,7 @@ public class SplashManager {
 	}
 
 	public static void onLogUpdate(String message) {
-		if (openPreventer.getAsBoolean())
+		if (isOpeningPrevented())
 			return;
 		if (loadFirst) {
 
@@ -140,8 +146,82 @@ public class SplashManager {
 		return openPreventer;
 	}
 
-	public static void setOpenPreventer(BooleanSupplier openPreventer) {
-		SplashManager.openPreventer = openPreventer;
+	public static synchronized void setOpenPreventer(BooleanSupplier preventer) {
+		openPreventer = activeOpenPreventer(Objects.requireNonNull(preventer, "openPreventer"));
+	}
+
+	public static boolean isOpeningPrevented() {
+		return silentDepth.get() > 0 || openPreventer.getAsBoolean();
+	}
+
+	/** Adds an opening condition; the returned hold may be closed from any thread. */
+	public static synchronized OpenHold preventOpening(BooleanSupplier condition) {
+		OpenHold hold = new OpenHold(openPreventer, Objects.requireNonNull(condition, "condition"));
+		openPreventer = hold;
+		return hold;
+	}
+
+	private static BooleanSupplier activeOpenPreventer(BooleanSupplier preventer) {
+		while (preventer instanceof OpenHold && !((OpenHold) preventer).active)
+			preventer = ((OpenHold) preventer).previous;
+		return preventer;
+	}
+
+	public static final class OpenHold implements BooleanSupplier, AutoCloseable {
+		private final BooleanSupplier previous;
+		private final BooleanSupplier condition;
+		private volatile boolean active = true;
+
+		private OpenHold(BooleanSupplier previous, BooleanSupplier condition) {
+			this.previous = previous;
+			this.condition = condition;
+		}
+
+		@Override
+		public boolean getAsBoolean() {
+			return (active && condition.getAsBoolean()) || previous.getAsBoolean();
+		}
+
+		@Override
+		public void close() {
+			synchronized (SplashManager.class) {
+				if (!active)
+					return;
+				active = false;
+				// Preserve temporary dialog overrides; unwrap released holds on restoration.
+				if (openPreventer == this)
+					openPreventer = activeOpenPreventer(previous);
+			}
+		}
+	}
+
+	/** Suppresses splash writes and closes on this thread; callbacks need their own scope. */
+	public static SilentScope suppressForCurrentThread() {
+		silentDepth.set(silentDepth.get() + 1);
+		return new SilentScope();
+	}
+
+	/** Nestable, idempotent scope; close only on the creating thread, in any order. */
+	public static final class SilentScope implements AutoCloseable {
+		private final Thread owner = Thread.currentThread();
+		private boolean active = true;
+
+		private SilentScope() {
+		}
+
+		@Override
+		public void close() {
+			if (Thread.currentThread() != owner)
+				throw new IllegalStateException("SilentScope must be closed on its creating thread");
+			if (!active)
+				return;
+			active = false;
+			int remaining = silentDepth.get() - 1;
+			if (remaining == 0)
+				silentDepth.remove();
+			else
+				silentDepth.set(remaining);
+		}
 	}
 
 }
