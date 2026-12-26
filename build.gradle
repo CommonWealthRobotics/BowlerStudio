@@ -483,11 +483,11 @@ task ('showAll') {
 		allprojects.each {
 			println(it.name+':')
 			println('-compile:')
-			configurations.compile.each { c ->
+			configurations.compileClasspath.each { c ->
 				println('   '+c.name)
 			}
 			println '-testCompile:'
-			configurations.testCompile.each { r->
+			configurations.testCompileClasspath.each { r->
 				println('   '+ r.name)
 			}
 		}
