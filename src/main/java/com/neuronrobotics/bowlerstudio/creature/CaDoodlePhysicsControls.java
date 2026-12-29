@@ -156,7 +156,7 @@ public final class CaDoodlePhysicsControls extends GridPane implements AutoClose
 						|| ((state == State.STOPPED || state == State.ERROR) && !cleanup.isDone()));
 		pause.setDisable(pendingCommands != 0 || state != State.RUNNING);
 		step.setDisable(pendingCommands != 0 || state != State.PAUSED);
-		stop.setDisable(stopping || (state == State.STOPPED && !sessionActive));
+		stop.setDisable(stopping || ((state == State.STOPPED || state == State.ERROR) && !sessionActive));
 		status.setText(resources.getString("physics.status." + state.name().toLowerCase(Locale.ROOT)));
 		error.setVisible(state == State.ERROR);
 		error.setManaged(state == State.ERROR);
