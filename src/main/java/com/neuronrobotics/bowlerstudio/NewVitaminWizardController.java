@@ -377,6 +377,7 @@ public class NewVitaminWizardController extends Application {
 		HashMap<String, Object> required = new HashMap<String, Object>();
 		required.put("MaxTorqueNewtonmeters", 0.001);
 		required.put("MaxFreeSpeedRadPerSec", 1);
+		required.put("GearRatio", 660.0);
 		required.put("massKg", 0.001);
 		required.put("shaftType", "dShaft");
 		required.put("shaftSize", "5mm");
