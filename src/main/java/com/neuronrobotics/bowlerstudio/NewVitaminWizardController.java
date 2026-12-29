@@ -21,6 +21,7 @@ import org.kohsuke.github.GitHub;
 
 import com.neuronrobotics.bowlerstudio.assets.AssetFactory;
 import com.neuronrobotics.bowlerstudio.assets.FontSizeManager;
+import com.neuronrobotics.bowlerstudio.physics.VitaminMotorConfiguration;
 import com.neuronrobotics.bowlerstudio.scripting.PasswordManager;
 import com.neuronrobotics.bowlerstudio.scripting.ScriptingEngine;
 import com.neuronrobotics.bowlerstudio.vitamins.Vitamins;
@@ -335,14 +336,12 @@ public class NewVitaminWizardController extends Application {
 					return;
 				}
 			}
-			new Thread(() -> {
-				Map<String, Object> configsOld = Vitamins.getConfigurationRW(typeOfVitaminString,
-						sizeComboBox.getSelectionModel().getSelectedItem());
+			Map<String, Object> configsOld = Vitamins.getConfigurationRW(typeOfVitaminString,
+					sizeComboBox.getSelectionModel().getSelectedItem());
 
-				for (String key : configsOld.keySet().stream().sorted().collect(Collectors.toList())) {
-					setupKeyValueToTable(key, configsOld.get(key), sizeOfVitaminString);
-				}
-			}).start();
+			for (String key : configsOld.keySet().stream().sorted().collect(Collectors.toList())) {
+				setupKeyValueToTable(key, configsOld.get(key), sizeOfVitaminString);
+			}
 
 		}
 		if (newTypeRadio.isSelected()) {
@@ -373,7 +372,6 @@ public class NewVitaminWizardController extends Application {
 	}
 
 	private void setUpVitaminDefaults() {
-		// new Thread(() -> {
 		HashMap<String, Object> required = new HashMap<String, Object>();
 		required.put("MaxTorqueNewtonmeters", 0.001);
 		required.put("MaxFreeSpeedRadPerSec", 1);
@@ -382,7 +380,14 @@ public class NewVitaminWizardController extends Application {
 		required.put("shaftType", "dShaft");
 		required.put("shaftSize", "5mm");
 		setRequiredFields(required);
-		// }).start();
+		for (String size : Vitamins.listVitaminSizes(typeOfVitaminString)) {
+			Map<String, Object> configuration = Vitamins.getConfigurationRW(typeOfVitaminString, size);
+			VitaminMotorConfiguration motor = new VitaminMotorConfiguration(configuration);
+			if (!configuration.containsKey("Kp"))
+				setupKeyValueToTable("Kp", motor.positionGain(), size);
+			if (!configuration.containsKey("Kv"))
+				setupKeyValueToTable("Kv", motor.damping(), size);
+		}
 	}
 
 	private void setRequiredFields(HashMap<String, Object> required) {
