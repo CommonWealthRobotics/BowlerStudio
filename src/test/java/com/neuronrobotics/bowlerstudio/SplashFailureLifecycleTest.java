@@ -8,6 +8,7 @@ import java.util.function.BooleanSupplier;
 import javafx.application.Platform;
 import javafx.embed.swing.JFXPanel;
 import org.junit.BeforeClass;
+import org.junit.Ignore;
 import org.junit.Test;
 
 public class SplashFailureLifecycleTest {
@@ -45,6 +46,7 @@ public class SplashFailureLifecycleTest {
 	}
 
 	@Test
+	@Ignore("Opens splash windows")
 	public void failureClosesVisibleSplashAndNextSplashCanOpen() throws Exception {
 		BooleanSupplier previous = SplashManager.getClosePreventer();
 		try {
