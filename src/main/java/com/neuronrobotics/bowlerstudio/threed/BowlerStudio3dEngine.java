@@ -253,6 +253,7 @@ public class BowlerStudio3dEngine implements ICameraChangeListener, IMobileBaseU
 
 	/** The camera group. */
 	private final Group cameraGroup = new Group();
+	private final Group cameraTrackingGroup = new Group();
 
 	/** The user group for the user defined objects and the navigation cube */
 	private final Group userGroup = new Group();
@@ -2449,8 +2450,9 @@ public class BowlerStudio3dEngine implements ICameraChangeListener, IMobileBaseU
 				// Create the world group
 				cameraGroup.setDepthTest(DepthTest.ENABLE);
 				handGroup.setVisible(false);
-				world.getChildren().addAll(lookGroup, axisGroup, customWorkplaneGroupSolid, cameraGroup, userGroup,
-						customWorkplaneGroupTransparent, controlHandleGroup);
+				cameraTrackingGroup.getChildren().setAll(cameraGroup);
+				world.getChildren().addAll(lookGroup, axisGroup, customWorkplaneGroupSolid, cameraTrackingGroup,
+						userGroup, customWorkplaneGroupTransparent, controlHandleGroup);
 				controlLight.getScope().addAll(axisGroup, workplaneGroup.backgroundView, workplaneGroup.bigGridView,
 						workplaneGroup.smallGridView, workplaneGroup.outlineView, workplaneGroup.backgroundWithGrid);
 
@@ -2852,6 +2854,32 @@ public class BowlerStudio3dEngine implements ICameraChangeListener, IMobileBaseU
 
 		getVirtualcam().setZoomDepth(getVirtualcam().getZoomDepth() + zoomFactor);
 
+	}
+
+	/** Install a world-space tracking layer before focus and user camera transforms; call on FX. */
+	public void setCameraTrackingTransform(Transform transform) {
+		cameraTrackingGroup.getTransforms().setAll(java.util.Objects.requireNonNull(transform, "transform"));
+	}
+
+	public void clearCameraTrackingTransform() {
+		cameraTrackingGroup.getTransforms().clear();
+	}
+
+	/** Convert a world focus point to the user translation frame; call on FX. */
+	public TransformNR worldFocusToUserFrame(Point3D worldPoint) {
+		if (!javafx.application.Platform.isFxApplicationThread())
+			throw new IllegalStateException("World focus conversion requires the FX thread");
+		java.util.Objects.requireNonNull(worldPoint, "worldPoint");
+		try {
+			// Exclude user orientation and zoom; include tracking, outer focus, and camera offset.
+			Transform parent = cameraTrackingGroup.getLocalToParentTransform()
+					.createConcatenation(cameraGroup.getLocalToParentTransform())
+					.createConcatenation(getFlyingCamera().getCameraFrame().getLocalToParentTransform());
+			Point3D local = parent.inverseTransform(worldPoint);
+			return new TransformNR(local.getX(), local.getY(), local.getZ());
+		} catch (NonInvertibleTransformException e) {
+			throw new IllegalStateException("Camera focus frame is not invertible", e);
+		}
 	}
 
 	public void moveCamera(TransformNR newPose) {
