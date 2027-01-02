@@ -24,6 +24,37 @@ import javafx.scene.control.Button;
 import javafx.scene.image.Image;
 
 public final class ThonnyExternalEditor implements IExternalEditor {
+	public interface Runtime {
+		File executable(IExternalEditor editor);
+
+		Map<String, String> environment();
+
+		Thread run(Map<String, String> environment, IExternalEditor editor, File directory, List<String> command);
+	}
+
+	private final Runtime runtime;
+
+	public ThonnyExternalEditor() {
+		this(new Runtime() {
+			public File executable(IExternalEditor editor) {
+				return DownloadManager.getRunExecutable("thonny", editor);
+			}
+
+			public Map<String, String> environment() {
+				return DownloadManager.getEnvironment("thonny");
+			}
+
+			public Thread run(Map<String, String> environment, IExternalEditor editor, File directory,
+					List<String> command) {
+				return DownloadManager.run(environment, editor, directory, System.out, command);
+			}
+		});
+	}
+
+	public ThonnyExternalEditor(Runtime runtime) {
+		this.runtime = java.util.Objects.requireNonNull(runtime, "runtime");
+	}
+
 	@Override
 	public List<Class> getSupportedLangauge() {
 		return Collections.<Class>singletonList(JythonHelper.class);
@@ -51,22 +82,26 @@ public final class ThonnyExternalEditor implements IExternalEditor {
 	}
 
 	public static Thread launchFolder(File folder) throws IOException {
+		return new ThonnyExternalEditor().openFolder(folder);
+	}
+
+	public Thread openFolder(File folder) throws IOException {
 		if (!folder.isDirectory())
 			throw new IOException("Firmware folder is unavailable: " + folder);
-		return new ThonnyExternalEditor().start(folder);
+		return start(folder);
 	}
 
 	private Thread start(File target) throws IOException {
 		if (!target.isDirectory() && !target.isFile())
 			throw new IOException("Thonny target is unavailable: " + target);
-		File executable = DownloadManager.getRunExecutable("thonny", this);
+		File executable = runtime.executable(this);
 		if (executable == null || !executable.isFile())
 			throw new IOException("Thonny executable is unavailable: " + executable);
 		ProcessBuilder command = prepareCommand(executable.getAbsolutePath(), target,
 				Files.createTempDirectory("cadoodle-thonny-"));
-		Map<String, String> environment = new HashMap<>(DownloadManager.getEnvironment("thonny"));
+		Map<String, String> environment = new HashMap<>(runtime.environment());
 		environment.put("THONNY_USER_DIR", command.environment().get("THONNY_USER_DIR"));
-		return DownloadManager.run(environment, this, command.directory(), System.out, command.command());
+		return runtime.run(environment, this, command.directory(), command.command());
 	}
 
 	public static ProcessBuilder prepareCommand(String executable, File target, Path profile) throws IOException {
