@@ -109,9 +109,13 @@ public final class ThonnyExternalEditor implements IExternalEditor {
 		if (!absolute.isDirectory() && !absolute.isFile())
 			throw new IOException("Thonny target is unavailable: " + absolute);
 		File directory = absolute.isDirectory() ? absolute : absolute.getParentFile();
+		String workingDirectory = directory.getPath();
+		if (workingDirectory.indexOf('\n') >= 0 || workingDirectory.indexOf('\r') >= 0)
+			throw new IOException("Thonny working directories cannot contain line breaks: " + directory);
 		// An isolated profile opens the Files view without an unsupported folder flag
-		String configuration = "[general]\nsingle_instance = False\n\n[run]\nworking_directory = "
-				+ pythonString(directory.getPath()) + "\n\n[view]\nFilesView.visible = True\n";
+		// Thonny reads string options as raw INI values; quotes become part of the path
+		String configuration = "[general]\nsingle_instance = False\n\n[run]\nworking_directory = " + workingDirectory
+				+ "\n\n[view]\nFilesView.visible = True\n";
 		Files.createDirectories(profile);
 		Files.write(profile.resolve("configuration.ini"), configuration.getBytes(StandardCharsets.UTF_8));
 		List<String> arguments = new ArrayList<>();
@@ -122,10 +126,6 @@ public final class ThonnyExternalEditor implements IExternalEditor {
 		command.directory(directory);
 		command.environment().put("THONNY_USER_DIR", profile.toAbsolutePath().toString());
 		return command;
-	}
-
-	private static String pythonString(String value) {
-		return "'" + value.replace("\\", "\\\\").replace("'", "\\'").replace("\r", "\\r").replace("\n", "\\n") + "'";
 	}
 
 	@Override
