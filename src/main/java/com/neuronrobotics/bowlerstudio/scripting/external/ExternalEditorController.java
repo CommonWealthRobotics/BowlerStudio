@@ -25,6 +25,7 @@ public class ExternalEditorController {
 	private void loadEditors() {
 		editors.add(new SVGExternalEditor());
 		editors.add(new GroovyEclipseExternalEditor());
+		editors.add(new ThonnyExternalEditor());
 		editors.add(new ArduinoExternalEditor());
 		editors.add(new BlenderExternalEditor());
 		editors.add(new FreeCADExternalEditor());
